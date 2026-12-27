@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>MiniCraft 3D — v5.1 (Текстуры, Скин Стива, Плавная вода, Креатив и Инвентарь)</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+  body{overflow:hidden;background:#78A7FF;font-family:'Segoe UI',Tahoma,sans-serif}
+  canvas#game{display:block;width:100vw;height:100vh}
+  #crosshair{position:fixed;top:50%;left:50%;width:16px;height:16px;transform:translate(-50%,-50%);pointer-events:none;z-index:10}
+  #crosshair::before,#crosshair::after{content:"";position:absolute;background:rgba(255,255,255,.92);box-shadow:0 0 2px #000}
+  #crosshair::before{top:7px;left:0;width:16px;height:2px}
+  #crosshair::after{top:0;left:7px;width:2px;height:16px}
+  #hud{position:fixed;top:10px;left:10px;background:rgba(0,0,0,.58);color:#fff;padding:8px 12px;border-radius:6px;font-size:12px;line-height:1.5;pointer-events:none;z-index:10}
+  #uw{position:fixed;inset:0;background:rgba(28,88,195,.36);pointer-events:none;display:none;z-index:5}
+  #hotbar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:4px;background:rgba(24,24,24,.82);padding:5px;border:2px solid #555;border-radius:4px;z-index:10}
+  .slot{width:46px;height:48px;border:2px solid #777;background:rgba(70,70,70,.65);border-radius:3px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer}
+  .slot.active{border-color:#fff;box-shadow:0 0 8px rgba(255,255,255,.85);transform:scale(1.06);background:rgba(120,120,120,.85)}
+  .slot canvas{width:28px;height:28px;image-rendering:pixelated}
+  .slot-num{position:absolute;top:1px;left:3px;font-size:9px;color:#ddd;font-weight:bold;text-shadow:1px 1px 0 #000}
+  .slot-name{font-size:9px;color:#eee;margin-top:2px;text-shadow:1px 1px 0 #000}
+
+  /* Окно переключения режимов F3+F4 */
+  #gmModal{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(20,22,28,.94);border:2px solid #888;border-radius:8px;padding:16px 22px;color:#fff;z-index:25;display:none;text-align:center;min-width:290px}
+  #gmModal h3{font-size:14px;color:#7ee868;margin-bottom:12px;letter-spacing:.5px}
+  .gm-opts{display:flex;gap:12px;justify-content:center}
+  .gm-card{padding:10px 14px;border:2px solid #555;border-radius:6px;background:rgba(50,55,65,.7);min-width:110px}
+  .gm-card.sel{border-color:#55ffff;background:rgba(40,90,110,.85);box-shadow:0 0 10px rgba(85,255,255,.4)}
+  .gm-hint{font-size:11px;color:#bbb;margin-top:10px}
+
+  /* Панель креатива (E) */
+  #invModal{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#c6c6c6;border:4px solid #373737;box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #555;padding:14px;z-index:24;display:none;width:480px;color:#222}
+  #invModal h2{font-size:16px;margin-bottom:10px;color:#333}
+  .inv-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;background:#8b8b8b;padding:6px;border:2px solid #373737;margin-bottom:12px}
+  .inv-cell{width:48px;height:48px;background:#8b8b8b;border:2px solid #373737;border-right-color:#fff;border-bottom-color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative}
+  .inv-cell:hover{background:#a6a6a6}
+  .inv-cell canvas{width:30px;height:30px;image-rendering:pixelated}
+  .inv-cell span{font-size:8px;color:#fff;text-shadow:1px 1px 0 #000;margin-top:1px}
+  .inv-sub{font-size:12px;margin-bottom:6px;color:#333;font-weight:bold}
+
+  #overlay{position:fixed;inset:0;background:rgba(15,23,30,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;z-index:30;text-align:center;padding:20px}
+  #overlay h1{font-size:32px;margin-bottom:10px;color:#7ee868;text-shadow:0 3px 0 #1e3a1e}
+  #overlay p{font-size:14px;max-width:520px;margin-bottom:20px;color:#dce6df;line-height:1.55}
+  #playBtn{background:#4caf50;color:#fff;border:none;border-bottom:4px solid #2e7d32;padding:12px 34px;font-size:17px;font-weight:bold;border-radius:6px;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="uw"></div>
+<div id="crosshair"></div>
+<div id="hud">
+  <div><b>MiniCraft 3D v5.1</b> | Режим: <b id="gmLabel" style="color:#7ee868">Выживание</b></div>
+  <div>XYZ: <span id="coords">0, 0, 0</span> | Камера (F5): <span id="camEl">1-е лицо</span></div>
+  <div>E — инвентарь | F3+F4 (или C) — смена режима | 2×Пробел в креативе — полёт</div>
+</div>
+<div id="hotbar"></div>
+
+<div id="gmModal">
+  <h3>ВЫБОР РЕЖИМА ИГРЫ</h3>
+  <div class="gm-opts">
+    <div class="gm-card" id="gm0"><b>Выживание</b><div style="font-size:11px;color:#ccc;margin-top:4px">Обычная физика</div></div>
+    <div class="gm-card" id="gm1"><b>Креатив</b><div style="font-size:11px;color:#ccc;margin-top:4px">Полёт + все блоки</div></div>
+  </div>
+  <div class="gm-hint">Нажимайте F4 (удерживая F3) или C для выбора, отпустите для применения</div>
+</div>
+
+<div id="invModal">
+  <h2>Инвентарь креатива (выберите блок для активного слота)</h2>
+  <div class="inv-grid" id="invGrid"></div>
+  <div class="inv-sub">Панель быстрого доступа (нажмите E или ESC, чтобы закрыть)</div>
+  <div class="inv-grid" id="invHotbar" style="grid-template-columns:repeat(9,1fr);margin-bottom:0"></div>
+</div>
+
+<div id="overlay">
+  <h1>MINICRAFT 3D: v5.1</h1>
+  <p>Классические пиксельные текстуры Minecraft, правильный 3D-скин Стива, плавный выход из воды, панель креатива (E) и переключатель режимов (F3+F4 / C).</p>
+  <button id="playBtn">Играть</button>
+</div>
+
+<script>
+const cvs = document.createElement('canvas');
+cvs.id = 'game';
+document.body.appendChild(cvs);
+const gl = cvs.getContext('webgl', { antialias: false });
+
+const overlay = document.getElementById('overlay');
+const coordsEl = document.getElementById('coords');
+const camEl = document.getElementById('camEl');
+const gmLabel = document.getElementById('gmLabel');
+const uwEl = document.getElementById('uw');
+const gmModal = document.getElementById('gmModal');
+const invModal = document.getElementById('invModal');
+
+function resize() {
+  cvs.width = innerWidth; cvs.height = innerHeight;
+  gl.viewport(0, 0, cvs.width, cvs.height);
+}
+addEventListener('resize', resize); resize();
+
+// --- 1. ДЕТАЛИЗИРОВАННЫЙ АТЛАС 16x16 В СТИЛЕ VANILLA MINECRAFT (24 тайла) ---
+const TS = 16, COLS = 24;
+const atl = document.createElement('canvas');
+atl.width = TS * COLS; atl.height = TS;
+const ctx = atl.getContext('2d');
+const h2 = (x, y, s) => { let n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); };
+const tile = (i, fn) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    ctx.fillStyle = fn(x, y); ctx.fillRect(i * 16 + x, y, 1, 1);
+  }
+};
+
+// Блоки (0..14)
+tile(0, (x,y) => { // 0: Трава верх (классический зернистый дёрн)
+  const r = h2(x,y,11);
+  return r<.2?'#528c32':r<.5?'#63a63d':r<.8?'#72b848':'#82c955';
+});
+tile(1, (x,y) => { // 1: Трава бок
+  const drop = [3,4,2,3,5,3,2,4,3,2,4,5,3,2,3,4][x];
+  if (y < drop) return h2(x,y,12)<.45 ? '#5b9c38' : '#72b848';
+  if (y === drop) return '#467a2a';
+  const r = h2(x,y,13);
+  if ((x+y)%5===0 && r<.35) return '#787878'; // редкие камешки в земле
+  return r<.25?'#69472b':r<.7?'#865c39':'#9c6d46';
+});
+tile(2, (x,y) => { // 2: Земля
+  const r = h2(x,y,14);
+  if ((x*3+y)%7===0 && r<.3) return '#757575';
+  return r<.25?'#69472b':r<.7?'#865c39':'#9c6d46';
+});
+tile(3, (x,y) => { // 3: Камень (горизонтальные слои как в Minecraft)
+  const band = Math.sin(y * 1.1 + h2(x,y,15)*1.5);
+  const r = h2(x,y,16);
+  if (band < -0.4 || r < 0.18) return '#686868';
+  if (band > 0.45 || r > 0.82) return '#969696';
+  return '#7f7f7f';
+});
+tile(4, (x,y) => { // 4: Булыжник
+  const cell = Math.floor(x/4)*7 + Math.floor(y/4)*13;
+  const edge = (x%4===0 && h2(x,y,17)<.7) || (y%4===0 && h2(y,x,18)<.7);
+  if (edge) return '#565656';
+  const v = h2(cell, 1, 19);
+  return v<.33?'#6e6e6e':v<.66?'#858585':'#9c9c9c';
+});
+tile(5, (x,y) => { // 5: Дубовые доски
+  if (y%4===0) return '#6b4e27';
+  const seam = [12, 4, 10, 2][Math.floor(y/4)];
+  if (x === seam) return '#6b4e27';
+  const r = h2(x,y,20);
+  return r<.3?'#9c7740':r<.75?'#b38b4d':'#c49a58';
+});
+tile(6, (x,y) => { // 6: Дубовое бревно (кора)
+  const col = [0,1,0,2,0,1,0,2,0,1,0,2,0,1,0,2][x];
+  const r = h2(x,y,21);
+  if (col===1) return r<.5?'#4a371d':'#594324';
+  if (col===2) return r<.5?'#6e542e':'#7d6036';
+  return '#5c4626';
+});
+tile(7, (x,y) => { // 7: Спил бревна (кольца)
+  const d = Math.max(Math.abs(x-7.5), Math.abs(y-7.5));
+  if (d > 6.5) return '#543f22';
+  return Math.floor(d)%2===0 ? '#b58d52' : '#8f6b38';
+});
+tile(8, (x,y) => { // 8: Дубовая листва
+  const r = h2(x,y,22);
+  if (r<.22) return '#1f4f16';
+  if (r<.55) return '#327a24';
+  return '#469e34';
+});
+tile(9, (x,y) => { // 9: Песок
+  const r = h2(x,y,23);
+  return r<.25?'#d1c484':r<.7?'#e3d798':'#efe5ad';
+});
+tile(10, (x,y) => { // 10: Стекло
+  if (x===0||x===15||y===0||y===15) return 'rgba(210,240,255,.92)';
+  if ((x===2&&y===3)||(x===3&&y===2)||(x===12&&y===13)) return 'rgba(255,255,255,.85)';
+  return 'rgba(180,225,250,.18)';
+});
+tile(11, (x,y) => { // 11: Кирпич
+  const row = Math.floor(y/4), sh = (row%2)*4;
+  if (y%4===0 || (x+sh)%8===0) return '#bfb9ae';
+  const r = h2(x,y,24);
+  return r<.35?'#85352b':'#a34336';
+});
+tile(12, (x,y) => { // 12: Снег / Дёрн снежный
+  const r = h2(x,y,25);
+  return r<.3?'#e3f0f5':'#f7fcff';
+});
+tile(13, (x,y) => { // 13: Вода
+  const w = Math.sin(x*0.8 + y*0.5);
+  return w>0.2 ? 'rgba(46,115,230,.76)' : 'rgba(34,96,204,.76)';
+});
+tile(14, (x,y) => (x===0||x===15||y===0||y===15)?'rgba(255,255,255,.92)':'rgba(255,255,255,.04)'); // 14: Рамка
+
+// Текстуры Стива 16x16 (15..22) — точная пиксельная схема
+tile(15, (x,y) => { // 15: Лицо Стива
+  if (y < 4) return '#2f1e12'; // чёлка
+  if (y === 4 && (x < 2 || x > 13)) return '#2f1e12'; // виски
+  if (y === 7 && (x === 4 || x === 5 || x === 10 || x === 11)) {
+    return (x === 5 || x === 10) ? '#42399c' : '#ffffff'; // глаза (белок + синий зрачок)
+  }
+  if (y === 9 && (x === 7 || x === 8)) return '#8c553b'; // нос
+  if ((y === 11 || y === 12) && x >= 6 && x <= 9) return y===11 ? '#75412b' : '#96563b'; // бородка/рот
+  return (x+y)%3===0 ? '#ba8663' : '#c48e6a'; // кожа
+});
+tile(16, (x,y) => h2(x,y,30)<.3 ? '#24160d' : '#332014'); // 16: Волосы Стива
+tile(17, (x,y) => { // 17: Грудь футболки Стива (голубая с V-вырезом)
+  if (y < 2 && x >= 6 && x <= 9) return '#c48e6a';
+  if (y === 2 && (x === 7 || x === 8)) return '#c48e6a';
+  return h2(x,y,31)<.25 ? '#1496a3' : '#19b2c2';
+});
+tile(18, (x,y) => h2(x,y,32)<.25 ? '#1496a3' : '#19b2c2'); // 18: Спина/бок футболки
+tile(19, (x,y) => y < 5 ? '#19b2c2' : (h2(x,y,33)<.25 ? '#b5805e' : '#c48e6a')); // 19: Рука (рукав + кожа)
+tile(20, (x,y) => y > 13 ? '#595959' : (h2(x,y,34)<.3 ? '#323885' : '#3d459e')); // 20: Нога (джинсы + серые ботинки)
+tile(21, (x,y) => h2(x,y,35)<.3 ? '#b5805e' : '#c48e6a'); // 21: Ладонь/кожа
+tile(22, (x,y) => { // 22: Алмазная руда (бонус для креатива!)
+  if ((x===4&&y===5)||(x===5&&y===5)||(x===10&&y===3)||(x===11&&y===4)||(x===6&&y===11)||(x===7&&y===11)||(x===11&&y===10)) return '#4deeea';
+  return h2(x,y,16)<.25?'#686868':'#7f7f7f';
+});
+
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atl);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+const BDEF = [
+  null,
+  { name:'Дёрн',     t:0,  s:1,  b:2,  ic:1,  tr:0 },
+  { name:'Земля',    t:2,  s:2,  b:2,  ic:2,  tr:0 },
+  { name:'Камень',   t:3,  s:3,  b:3,  ic:3,  tr:0 },
+  { name:'Булыжник', t:4,  s:4,  b:4,  ic:4,  tr:0 },
+  { name:'Доски',    t:5,  s:5,  b:5,  ic:5,  tr:0 },
+  { name:'Бревно',   t:7,  s:6,  b:7,  ic:6,  tr:0 },
+  { name:'Листва',   t:8,  s:8,  b:8,  ic:8,  tr:0 },
+  { name:'Песок',    t:9,  s:9,  b:9,  ic:9,  tr:0 },
+  { name:'Стекло',   t:10, s:10, b:10, ic:10, tr:1 },
+  { name:'Кирпич',   t:11, s:11, b:11, ic:11, tr:0 },
+  { name:'Снег',     t:12, s:12, b:12, ic:12, tr:0 },
+  { name:'Алм.руда', t:22, s:22, b:22, ic:22, tr:0 },
+  { name:'Вода',     t:13, s:13, b:13, ic:13, tr:1 }
+];
+const ALL_PLACEABLE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+let HOTBAR = [1, 4, 5, 6, 7, 8, 9, 10, 12];
+let slot = 0;
+
+function makeIcon(tileIdx) {
+  const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+  c.getContext('2d').drawImage(atl, tileIdx * 16, 0, 16, 16, 0, 0, 16, 16);
+  return c;
+}
+
+function renderHotbar() {
+  const hb = document.getElementById('hotbar');
+  hb.innerHTML = '';
+  HOTBAR.forEach((id, i) => {
+    const d = document.createElement('div');
+    d.className = 'slot' + (i === slot ? ' active' : '');
+    d.innerHTML = `<span class="slot-num">${i+1}</span>`;
+    d.appendChild(makeIcon(BDEF[id].ic));
+    d.innerHTML += `<span class="slot-name">${BDEF[id].name}</span>`;
+    hb.appendChild(d);
+  });
+}
+renderHotbar();
+
+// --- 2. WEBGL ---
+const vs = `attribute vec3 aP;attribute vec2 aU;attribute float aS;uniform mat4 uP,uV;varying vec2 vU;varying float vS,vD;
+void main(){vec4 vp=uV*vec4(aP,1.);vD=length(vp.xyz);vU=aU;vS=aS;gl_Position=uP*vp;}`;
+const fs = `precision mediump float;uniform sampler2D uT;varying vec2 vU;varying float vS,vD;
+void main(){vec4 c=texture2D(uT,vU);if(c.a<.05)discard;vec3 lit=c.rgb*vS;
+float f=clamp((vD-52.)/44.,0.,1.);gl_FragColor=vec4(mix(lit,vec3(.47,.65,1.),f),c.a);}`;
+
+const prog = gl.createProgram();
+[gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((t, i) => {
+  const s = gl.createShader(t); gl.shaderSource(s, i ? fs : vs); gl.compileShader(s); gl.attachShader(prog, s);
+});
+gl.linkProgram(prog); gl.useProgram(prog);
+const aP = gl.getAttribLocation(prog, 'aP'), aU = gl.getAttribLocation(prog, 'aU'), aS = gl.getAttribLocation(prog, 'aS');
+const uP = gl.getUniformLocation(prog, 'uP'), uV = gl.getUniformLocation(prog, 'uV');
+gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aU); gl.enableVertexAttribArray(aS);
+gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+gl.clearColor(0.47, 0.65, 1.0, 1.0);
+
+// --- 3. ЧАНКИ И ГЕНЕРАЦИЯ ---
+const CS = 16, CH = 36, WATER_Y = 6, RENDER_DIST = 4;
+const chunks = new Map();
+const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+const lerp = (a, b, t) => a + t * (b - a);
+function noise(x, z, s) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const u = fade(xf), v = fade(zf);
+  return lerp(lerp(h2(xi,zi,s), h2(xi+1,zi,s), u), lerp(h2(xi,zi+1,s), h2(xi+1,zi+1,s), u), v);
+}
+function fbm(x, z, s) {
+  let v = 0, a = 0.5, f = 0.022;
+  for (let i = 0; i < 4; i++) { v += noise(x*f, z*f, s + i*17) * a; f *= 2.05; a *= 0.5; }
+  return v;
+}
+function getTerrain(x, z) {
+  const c = fbm(x + 300, z - 200, 101), m = fbm(x - 150, z + 400, 202);
+  if (c < 0.37) { const h = Math.floor(2 + (c / 0.37) * 5); return { h, biome: h <= WATER_Y ? 'Озеро' : 'Пляж' }; }
+  if (c < 0.65) { const h = Math.floor(7 + ((c - 0.37) / 0.28) * 6); return { h, biome: m > 0.45 ? 'Лес' : 'Равнина' }; }
+  const h = Math.floor(13 + Math.pow((c - 0.65) / 0.35, 1.35) * 16);
+  return { h, biome: 'Горы' };
+}
+
+const cKey = (cx, cz) => `${cx},${cz}`;
+const idx3 = (lx, y, lz) => (y * CS + lz) * CS + lx;
+
+function createChunk(cx, cz) {
+  const data = new Uint8Array(CS * CH * CS);
+  const wx0 = cx * CS, wz0 = cz * CS;
+  for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) {
+    const wx = wx0 + lx, wz = wz0 + lz;
+    const { h, biome } = getTerrain(wx, wz);
+    for (let y = 0; y <= h && y < CH; y++) {
+      let id = 3;
+      if (y === h) id = (h <= WATER_Y + 1) ? 8 : (h >= 21 ? 11 : (h >= 18 ? 3 : 1));
+      else if (y >= h - 3 && h < 18) id = (h <= WATER_Y + 1) ? 8 : 2;
+      else if (y < 6 && h2(wx, y*13+wz, 99) < 0.04) id = 12; // редкие алмазы глубоко под землёй
+      data[idx3(lx, y, lz)] = id;
+    }
+    if (h < WATER_Y) for (let y = h + 1; y <= WATER_Y; y++) data[idx3(lx, y, lz)] = 13;
+    if (h > WATER_Y + 1 && h < 18 && lx >= 2 && lx <= 13 && lz >= 2 && lz <= 13) {
+      const ch = biome === 'Лес' ? 0.025 : (biome === 'Равнина' ? 0.004 : 0);
+      if (h2(wx, wz, 88) < ch && h2(wx+1, wz, 88) >= ch && h2(wx, wz+1, 88) >= ch) {
+        const th = 4 + Math.floor(h2(wx, wz, 55) * 2);
+        for (let y = 1; y <= th; y++) if (h + y < CH) data[idx3(lx, h + y, lz)] = 6;
+        for (let dy = th - 1; dy <= th + 2; dy++) {
+          const r = dy >= th + 1 ? 1 : 2;
+          for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+            if (Math.abs(dx) === r && Math.abs(dz) === r && dy >= th) continue;
+            const ny = h + dy;
+            if (ny < CH && data[idx3(lx + dx, ny, lz + dz)] === 0) data[idx3(lx + dx, ny, lz + dz)] = 7;
+          }
+        }
+      }
+    }
+  }
+  const chObj = { cx, cz, data, dirty: true, oBuf: gl.createBuffer(), oCnt: 0, tBuf: gl.createBuffer(), tCnt: 0 };
+  chunks.set(cKey(cx, cz), chObj);
+  return chObj;
+}
+
+function getBlock(wx, wy, wz) {
+  if (wy < 0) return 3;
+  if (wy >= CH) return 0;
+  const cx = Math.floor(wx / CS), cz = Math.floor(wz / CS);
+  const ch = chunks.get(cKey(cx, cz));
+  if (!ch) return 0;
+  return ch.data[idx3(((wx % CS) + CS) % CS, wy, ((wz % CS) + CS) % CS)];
+}
+
+function setBlock(wx, wy, wz, id) {
+  if (wy <= 0 || wy >= CH) return;
+  const cx = Math.floor(wx / CS), cz = Math.floor(wz / CS);
+  const ch = chunks.get(cKey(cx, cz));
+  if (!ch) return;
+  const lx = ((wx % CS) + CS) % CS, lz = ((wz % CS) + CS) % CS;
+  ch.data[idx3(lx, wy, lz)] = id;
+  ch.dirty = true;
+  if (lx === 0 && chunks.has(cKey(cx - 1, cz))) chunks.get(cKey(cx - 1, cz)).dirty = true;
+  if (lx === CS - 1 && chunks.has(cKey(cx + 1, cz))) chunks.get(cKey(cx + 1, cz)).dirty = true;
+  if (lz === 0 && chunks.has(cKey(cx, cz - 1))) chunks.get(cKey(cx, cz - 1)).dirty = true;
+  if (lz === CS - 1 && chunks.has(cKey(cx, cz + 1))) chunks.get(cKey(cx, cz + 1)).dirty = true;
+}
+
+const FACES = [
+  { d:[ 1,0,0], c:[[1,0,1],[1,0,0],[1,1,0],[1,1,1]], s:0.86 },
+  { d:[-1,0,0], c:[[0,0,0],[0,0,1],[0,1,1],[0,1,0]], s:0.82 },
+  { d:[ 0,1,0], c:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]], s:1.00 },
+  { d:[0,-1,0], c:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]], s:0.58 },
+  { d:[ 0,0,1], c:[[0,0,1],[1,0,1],[1,1,1],[0,1,1]], s:0.92 },
+  { d:[0,0,-1], c:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]], s:0.78 }
+];
+const UVS = [[0,1],[1,1],[1,0],[0,0]], IDX = [0, 1, 2, 0, 2, 3];
+
+function buildChunkMesh(ch) {
+  const oArr = [], tArr = [], wx0 = ch.cx * CS, wz0 = ch.cz * CS, tw = 1 / COLS;
+  for (let y = 0; y < CH; y++) for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+    const id = ch.data[idx3(lx, y, lz)];
+    if (!id) continue;
+    const def = BDEF[id], wx = wx0 + lx, wz = wz0 + lz;
+    for (const f of FACES) {
+      const nid = getBlock(wx + f.d[0], y + f.d[1], wz + f.d[2]);
+      const ndef = BDEF[nid];
+      if (ndef && (!ndef.tr || (def.tr && nid === id))) continue;
+      const tid = f.d[1] === 1 ? def.t : (f.d[1] === -1 ? def.b : def.s);
+      const u0 = tid * tw + 0.001, u1 = (tid + 1) * tw - 0.001;
+      const topOff = (id === 13 && f.d[1] === 1) ? -0.14 : 0;
+      const target = def.tr ? tArr : oArr;
+      for (const i of IDX) {
+        const c = f.c[i], uv = UVS[i];
+        target.push(wx + c[0], y + c[1] + (c[1] ? topOff : 0), wz + c[2], uv[0] ? u1 : u0, uv[1], f.s);
+      }
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, ch.oBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(oArr), gl.STATIC_DRAW); ch.oCnt = oArr.length / 6;
+  gl.bindBuffer(gl.ARRAY_BUFFER, ch.tBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tArr), gl.STATIC_DRAW); ch.tCnt = tArr.length / 6;
+  ch.dirty = false;
+}
+
+// --- 4. КЛАССИЧЕСКИЙ 3D-СКИН СТИВА (СУСТАВЫ ОТ ПЛЕЧА/БЕДРА/ШЕИ) ---
+const dynBuf = gl.createBuffer();
+function drawInterleaved(buf, cnt) {
+  if (!cnt) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 24, 0);
+  gl.vertexAttribPointer(aU, 2, gl.FLOAT, false, 24, 12);
+  gl.vertexAttribPointer(aS, 1, gl.FLOAT, false, 24, 20);
+  gl.drawArrays(gl.TRIANGLES, 0, cnt);
+}
+
+// Рисует часть тела с точкой вращения (pivotX, pivotY, pivotZ) как в настоящем Minecraft
+function addLimb(arr, px, py, pz, ox, oy, oz, sx, sy, sz, yaw, rotX, tiles) {
+  const tw = 1 / COLS, cy = Math.cos(yaw), syaw = Math.sin(yaw), cp = Math.cos(rotX), sp = Math.sin(rotX);
+  for (let fi = 0; fi < 6; fi++) {
+    const f = FACES[fi], tid = tiles[fi], u0 = tid * tw + 0.001, u1 = (tid + 1) * tw - 0.001;
+    for (const i of IDX) {
+      let lx = ox + (f.c[i][0] - 0.5) * sx;
+      let ly = oy + (f.c[i][1] - 0.5) * sy;
+      let lz = oz + (f.c[i][2] - 0.5) * sz;
+      const ry = ly * cp - lz * sp, rz = ly * sp + lz * cp;
+      arr.push(px + (lx * cy + rz * syaw), py + ry, pz + (-lx * syaw + rz * cy), UVS[i][0] ? u1 : u0, UVS[i][1], f.s);
+    }
+  }
+}
+
+function drawSteve(time, speed, swing) {
+  const arr = [];
+  const walk = Math.sin(time * 9.5) * Math.min(speed * 0.14, 0.8);
+  const rArm = swing > 0 ? -Math.sin(swing * Math.PI) * 1.6 : -walk;
+  const yaw = player.yaw, px = player.x, py = player.y, pz = player.z;
+  const sY = Math.sin(yaw), cY = Math.cos(yaw);
+
+  // Ноги (шарнир в бедре y + 0.72)
+  addLimb(arr, px + cY * 0.11, py + 0.72, pz - sY * 0.11, 0, -0.36, 0, 0.22, 0.72, 0.22, yaw, walk, [20,20,20,20,20,20]);
+  addLimb(arr, px - cY * 0.11, py + 0.72, pz + sY * 0.11, 0, -0.36, 0, 0.22, 0.72, 0.22, yaw, -walk, [20,20,20,20,20,20]);
+  // Торс (грудь f[5] = 17, остальное = 18)
+  addLimb(arr, px, py + 1.08, pz, 0, 0, 0, 0.44, 0.72, 0.22, yaw, 0, [18,18,18,18,18,17]);
+  // Руки (шарнир в плече y + 1.40, низ ладони = 21)
+  addLimb(arr, px + cY * 0.33, py + 1.40, pz - sY * 0.33, 0, -0.34, 0, 0.21, 0.70, 0.21, yaw, rArm, [19,19,18,21,19,19]);
+  addLimb(arr, px - cY * 0.33, py + 1.40, pz + sY * 0.33, 0, -0.34, 0, 0.21, 0.70, 0.21, yaw, walk, [19,19,18,21,19,19]);
+  // Голова (шарнир в шее y + 1.44, лицо f[5] = 15, верх/зад/бока = 16, низ = 21)
+  addLimb(arr, px, py + 1.44, pz, 0, 0.22, 0, 0.44, 0.44, 0.44, yaw, player.pitch * 0.75, [16,16,16,21,16,15]);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
+  drawInterleaved(dynBuf, arr.length / 6);
+}
+
+function drawSelectionBox(bx, by, bz) {
+  const arr = [], tw = 1 / COLS, u0 = 14 * tw + 0.001, u1 = 15 * tw - 0.001, p = 0.004;
+  for (const f of FACES) for (const i of IDX) {
+    const c = f.c[i];
+    arr.push(bx + (c[0] ? 1 + p : -p), by + (c[1] ? 1 + p : -p), bz + (c[2] ? 1 + p : -p), UVS[i][0] ? u1 : u0, UVS[i][1], 1);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
+  drawInterleaved(dynBuf, arr.length / 6);
+}
+
+// --- 5. ПАНЕЛЬ КРЕАТИВА (E) И ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМОВ (F3+F4 / C) ---
+let creative = false;
+let flying = false;
+let lastSpaceTap = 0;
+let gmMenuOpen = false;
+let gmPending = 0; // 0: survival, 1: creative
+let invOpen = false;
+
+function buildInventoryUI() {
+  const grid = document.getElementById('invGrid');
+  const ihb = document.getElementById('invHotbar');
+  grid.innerHTML = ''; ihb.innerHTML = '';
+
+  ALL_PLACEABLE.forEach(id => {
+    const cell = document.createElement('div');
+    cell.className = 'inv-cell';
+    cell.appendChild(makeIcon(BDEF[id].ic));
+    cell.innerHTML += `<span>${BDEF[id].name}</span>`;
+    cell.onclick = () => {
+      HOTBAR[slot] = id;
+      renderHotbar();
+      buildInventoryUI();
+    };
+    grid.appendChild(cell);
+  });
+
+  HOTBAR.forEach((id, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'inv-cell';
+    if (i === slot) cell.style.borderColor = '#ffff55';
+    cell.appendChild(makeIcon(BDEF[id].ic));
+    cell.innerHTML += `<span>${i+1}: ${BDEF[id].name}</span>`;
+    cell.onclick = () => { slot = i; renderHotbar(); buildInventoryUI(); };
+    ihb.appendChild(cell);
+  });
+}
+
+function toggleInventory() {
+  invOpen = !invOpen;
+  invModal.style.display = invOpen ? 'block' : 'none';
+  if (invOpen) {
+    buildInventoryUI();
+    document.exitPointerLock();
+  } else {
+    cvs.requestPointerLock();
+  }
+}
+
+function setGameMode(isCre) {
+  creative = isCre;
+  if (!creative) flying = false;
+  gmLabel.textContent = creative ? 'Креатив' : 'Выживание';
+  gmLabel.style.color = creative ? '#55ffff' : '#7ee868';
+}
+
+function openGmMenu() {
+  if (!gmMenuOpen) {
+    gmMenuOpen = true;
+    gmPending = creative ? 1 : 0;
+  }
+  gmPending = (gmPending + 1) % 2;
+  gmModal.style.display = 'block';
+  document.getElementById('gm0').className = 'gm-card' + (gmPending === 0 ? ' sel' : '');
+  document.getElementById('gm1').className = 'gm-card' + (gmPending === 1 ? ' sel' : '');
+}
+
+function applyGmMenu() {
+  if (!gmMenuOpen) return;
+  gmMenuOpen = false;
+  gmModal.style.display = 'none';
+  setGameMode(gmPending === 1);
+}
+
+// --- 6. КАМЕРА, ПЛАВНАЯ ФИЗИКА ВОДЫ И УПРАВЛЕНИЕ ---
+const player = { x: 0.5, y: 20, z: 0.5, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.2, onGround: false, h: 1.75, r: 0.3 };
+let camMode = 0;
+const CAM_NAMES = ['1-е лицо', '3-е лицо (сзади)', '3-е лицо (спереди)'];
+let swingTimer = 0;
+
+function perspective(fov, asp, n, f) {
+  const t = 1 / Math.tan(fov / 2), nf = 1 / (n - f);
+  return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]);
+}
+
+function lookAt(ex, ey, ez, tx, ty, tz) {
+  let zx = ex - tx, zy = ey - ty, zz = ez - tz;
+  let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
+  let xx = zz, xy = 0, xz = -zx;
+  len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  return new Float32Array([
+    xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+    -(xx*ex + xy*ey + xz*ez), -(yx*ex + yy*ey + yz*ez), -(zx*ex + zy*ey + zz*ez), 1
+  ]);
+}
+
+function getLookDir() {
+  const cp = Math.cos(player.pitch);
+  return { dx: -Math.sin(player.yaw) * cp, dy: Math.sin(player.pitch), dz: -Math.cos(player.yaw) * cp };
+}
+
+function raycast(maxD = 6.5) {
+  const ox = player.x, oy = player.y + 1.62, oz = player.z;
+  const { dx, dy, dz } = getLookDir();
+  let px = Math.floor(ox), py = Math.floor(oy), pz = Math.floor(oz);
+  for (let d = 0.1; d <= maxD; d += 0.04) {
+    const bx = Math.floor(ox + dx * d), by = Math.floor(oy + dy * d), bz = Math.floor(oz + dz * d);
+    if (bx !== px || by !== py || bz !== pz) {
+      const id = getBlock(bx, by, bz);
+      if (id && id !== 13) return { hit: [bx, by, bz], place: [px, py, pz] };
+      px = bx; py = by; pz = bz;
+    }
+  }
+  return null;
+}
+
+function collides(px, py, pz) {
+  for (let x = Math.floor(px - player.r); x <= Math.floor(px + player.r); x++)
+    for (let y = Math.floor(py); y <= Math.floor(py + player.h); y++)
+      for (let z = Math.floor(pz - player.r); z <= Math.floor(pz + player.r); z++) {
+        const id = getBlock(x, y, z);
+        if (id && id !== 13) return true;
+      }
+  return false;
+}
+
+const inWater = () => getBlock(Math.floor(player.x), Math.floor(player.y + 0.35), Math.floor(player.z)) === 13;
+const headUnderwater = () => getBlock(Math.floor(player.x), Math.floor(player.y + 1.62), Math.floor(player.z)) === 13;
+
+// Старт и спавн
+for (let cx = -RENDER_DIST; cx <= RENDER_DIST; cx++)
+  for (let cz = -RENDER_DIST; cz <= RENDER_DIST; cz++) createChunk(cx, cz);
+
+for (let r = 0; r < 24; r++) {
+  let found = false;
+  for (let dx = -r; dx <= r && !found; dx++) for (let dz = -r; dz <= r && !found; dz++) {
+    const t = getTerrain(dx, dz);
+    if (t.h > WATER_Y + 1) { player.x = dx + 0.5; player.y = t.h + 1.5; player.z = dz + 0.5; found = true; }
+  }
+  if (found) break;
+}
+
+const keys = {};
+addEventListener('keydown', e => {
+  const wasDown = keys[e.code];
+  keys[e.code] = true;
+
+  if (e.code === 'KeyE' && !wasDown) {
+    e.preventDefault();
+    toggleInventory();
+    return;
+  }
+
+  // Переключение режима игры: F3+F4 или клавиша C (удобный дубль, если браузер перехватывает F4)
+  if ((e.code === 'F4' && keys['F3']) || e.code === 'KeyC') {
+    e.preventDefault();
+    if (!wasDown) openGmMenu();
+    return;
+  }
+
+  if (e.code === 'F5' && !wasDown) {
+    e.preventDefault();
+    camMode = (camMode + 1) % 3;
+    camEl.textContent = CAM_NAMES[camMode];
+  }
+
+  if (e.code === 'Space' && !wasDown && creative && !invOpen) {
+    const now = performance.now();
+    if (now - lastSpaceTap < 280) {
+      flying = !flying;
+      player.vy = 0;
+    }
+    lastSpaceTap = now;
+  }
+
+  if (e.code.startsWith('Digit')) {
+    const n = parseInt(e.code.slice(5), 10) - 1;
+    if (n >= 0 && n < HOTBAR.length) { slot = n; renderHotbar(); }
+  }
+});
+
+addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if (e.code === 'F3' || e.code === 'KeyC') applyGmMenu();
+});
+
+addEventListener('wheel', e => {
+  if (document.pointerLockElement !== cvs) return;
+  slot = (slot + (e.deltaY > 0 ? 1 : HOTBAR.length - 1)) % HOTBAR.length;
+  renderHotbar();
+});
+addEventListener('contextmenu', e => e.preventDefault());
+
+addEventListener('mousedown', e => {
+  if (document.pointerLockElement !== cvs) return;
+  swingTimer = 0.25;
+  const tgt = raycast(6.5);
+  if (!tgt) return;
+  if (e.button === 0) {
+    setBlock(tgt.hit[0], tgt.hit[1], tgt.hit[2], 0);
+  } else if (e.button === 2) {
+    const [px, py, pz] = tgt.place;
+    const cur = getBlock(px, py, pz);
+    const hitSelf = px >= Math.floor(player.x - player.r) && px <= Math.floor(player.x + player.r) &&
+                    py >= Math.floor(player.y) && py <= Math.floor(player.y + player.h) &&
+                    pz >= Math.floor(player.z - player.r) && pz <= Math.floor(player.z + player.r);
+    if ((!cur || cur === 13) && !hitSelf) setBlock(px, py, pz, HOTBAR[slot]);
+  }
+});
+
+document.getElementById('playBtn').addEventListener('click', () => {
+  invOpen = false; invModal.style.display = 'none';
+  cvs.requestPointerLock();
+});
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === cvs) {
+    overlay.style.display = 'none';
+  } else if (!invOpen) {
+    overlay.style.display = 'flex';
+  }
+});
+document.addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== cvs) return;
+  player.yaw -= e.movementX * 0.0022;
+  player.pitch = Math.max(-1.54, Math.min(1.54, player.pitch - e.movementY * 0.0022));
+});
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastT) / 1000, 0.05);
+  lastT = now;
+  if (swingTimer > 0) swingTimer = Math.max(0, swingTimer - dt);
+
+  // Подгрузка чанков
+  const pcx = Math.floor(player.x / CS), pcz = Math.floor(player.z / CS);
+  let built = 0;
+  for (let cx = pcx - RENDER_DIST; cx <= pcx + RENDER_DIST; cx++) {
+    for (let cz = pcz - RENDER_DIST; cz <= pcz + RENDER_DIST; cz++) {
+      let ch = chunks.get(cKey(cx, cz));
+      if (!ch && built < 2) ch = createChunk(cx, cz);
+      if (ch && ch.dirty && built < 2) { buildChunkMesh(ch); built++; }
+    }
+  }
+  for (const [k, ch] of chunks) {
+    if (Math.abs(ch.cx - pcx) > RENDER_DIST + 2 || Math.abs(ch.cz - pcz) > RENDER_DIST + 2) {
+      gl.deleteBuffer(ch.oBuf); gl.deleteBuffer(ch.tBuf); chunks.delete(k);
+    }
+  }
+
+  let horizSpeed = 0;
+  if (document.pointerLockElement === cvs) {
+    let fwd = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+    let str = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+    const len = Math.hypot(fwd, str);
+    if (len > 0) { fwd /= len; str /= len; }
+
+    const water = inWater();
+    const sprint = keys['ControlLeft'] || keys['KeyR'];
+    const baseSpd = flying ? (sprint ? 15.0 : 9.5) : (water ? 3.4 : (sprint ? 7.2 : 4.8));
+    const sY = Math.sin(player.yaw), cY = Math.cos(player.yaw);
+    player.vx = (-sY * fwd + cY * str) * baseSpd;
+    player.vz = (-cY * fwd - sY * str) * baseSpd;
+    horizSpeed = Math.hypot(player.vx, player.vz);
+
+    if (flying) {
+      const up = (keys['Space'] ? 1 : 0) - (keys['ShiftLeft'] ? 1 : 0);
+      player.vy = up * 7.5;
+    } else if (water) {
+      // ПЛАВНАЯ ФИЗИКА ВОДЫ КАК В MINECRAFT:
+      // Всплытие на Пробел, погружение под водой с затуханием, и плавный "водный прыжок" у поверхности для выхода на берег
+      if (keys['Space']) {
+        player.vy += 18.0 * dt;
+        if (player.vy > 4.2) player.vy = 4.2;
+      } else {
+        player.vy -= 8.5 * dt;
+        if (player.vy < -2.4) player.vy = -2.4;
+      }
+      player.vy *= Math.pow(0.85, dt * 60);
+    } else {
+      if (keys['Space'] && player.onGround) {
+        player.vy = 7.9;
+        player.onGround = false;
+      }
+      player.vy -= 22.0 * dt;
+    }
+
+    // Коллизии по X и Z: если упёрлись в берег, плывя в воде, даём плавный импульс прыжка вверх (как в ванильном Minecraft)
+    const nx = player.x + player.vx * dt;
+    if (!collides(nx, player.y, player.z)) {
+      player.x = nx;
+    } else if (water && keys['Space'] && !collides(nx, player.y + 0.65, player.z)) {
+      player.vy = Math.max(player.vy, 6.2);
+    }
+
+    const nz = player.z + player.vz * dt;
+    if (!collides(player.x, player.y, nz)) {
+      player.z = nz;
+    } else if (water && keys['Space'] && !collides(player.x, player.y + 0.65, nz)) {
+      player.vy = Math.max(player.vy, 6.2);
+    }
+
+    const ny = player.y + player.vy * dt;
+    if (!collides(player.x, ny, player.z)) {
+      player.y = ny;
+      player.onGround = false;
+    } else {
+      if (player.vy < 0) {
+        player.onGround = true;
+        if (flying) flying = false;
+      }
+      player.vy = 0;
+    }
+
+    uwEl.style.display = headUnderwater() ? 'block' : 'none';
+    coordsEl.textContent = `${player.x.toFixed(1)}, ${player.y.toFixed(1)}, ${player.z.toFixed(1)}`;
+  }
+
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(uP, false, perspective(Math.PI / 2.6, cvs.width / cvs.height, 0.1, 140));
+
+  const eyeX = player.x, eyeY = player.y + 1.62, eyeZ = player.z;
+  const { dx, dy, dz } = getLookDir();
+  let viewMat;
+  if (camMode === 0) {
+    viewMat = lookAt(eyeX, eyeY, eyeZ, eyeX + dx, eyeY + dy, eyeZ + dz);
+  } else {
+    const dir = camMode === 1 ? -1 : 1;
+    let dist = 4.0;
+    for (let d = 0.4; d <= 4.0; d += 0.25) {
+      const id = getBlock(Math.floor(eyeX + dx * dir * d), Math.floor(eyeY + dy * dir * d), Math.floor(eyeZ + dz * dir * d));
+      if (id && id !== 13) { dist = Math.max(0.5, d - 0.3); break; }
+    }
+    viewMat = lookAt(eyeX + dx * dir * dist, eyeY + dy * dir * dist + 0.3, eyeZ + dz * dir * dist, eyeX, eyeY, eyeZ);
+  }
+  gl.uniformMatrix4fv(uV, false, viewMat);
+
+  for (const ch of chunks.values()) drawInterleaved(ch.oBuf, ch.oCnt);
+  if (camMode !== 0) drawSteve(now / 1000, horizSpeed, swingTimer * 4);
+
+  gl.depthMask(false);
+  for (const ch of chunks.values()) drawInterleaved(ch.tBuf, ch.tCnt);
+  gl.depthMask(true);
+
+  const tgt = raycast(6.5);
+  if (tgt) drawSelectionBox(tgt.hit[0], tgt.hit[1], tgt.hit[2]);
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
